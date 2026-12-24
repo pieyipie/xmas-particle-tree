@@ -195,7 +195,7 @@ renderer.setClearColor(0x000000, 1);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 500);
-camera.position.set(0, 16.2, 1.5);
+camera.position.set(0, 8.6, 4.2);
 
 // 共享 uniform：屏幕空间点尺寸系数
 const uPix = { value: 800 };
@@ -221,7 +221,9 @@ const skyMat = new THREE.ShaderMaterial({
   depthTest: false,
   uniforms: {
     uTime: { value: 0 },
-    uStar: { value: 1.0 }
+    uStar: { value: 1.0 },
+    uSpace: { value: 1.0 },
+    uSpStar: { value: 0.58 }
   },
   vertexShader: /* glsl */`
     varying vec3 vDir;
@@ -235,6 +237,8 @@ const skyMat = new THREE.ShaderMaterial({
     varying vec3 vDir;
     uniform float uTime;
     uniform float uStar;
+    uniform float uSpace;
+    uniform float uSpStar;
 
     float hash21(vec2 p){
       p = fract(p * vec2(123.34, 456.21));
@@ -294,7 +298,8 @@ const skyMat = new THREE.ShaderMaterial({
       float s1 = starLayer(d, 85.0, 0.0, 0.075);
       float s2 = starLayer(d, 190.0, 5.0, 0.060);
       float s3 = starLayer(d, 380.0, 11.0, 0.050);
-      float stars = (s1 * 1.0 + s2 * 0.62 + s3 * 0.36) * smoothstep(-0.015, 0.10, y);
+      float stCut = mix(smoothstep(-0.015, 0.10, y), 1.0, uSpace);
+      float stars = (s1 * 1.0 + s2 * 0.62 + s3 * 0.36) * stCut;
       sky += vec3(0.82, 0.90, 1.0) * stars * uStar;
 
       // —— 远处林线剪影
@@ -306,6 +311,11 @@ const skyMat = new THREE.ShaderMaterial({
       sky = mix(sky, vec3(0.0005, 0.0013, 0.0026), mask * 0.96);
       // 林梢冷光轮廓
       sky += vec3(0.014, 0.042, 0.072) * exp(-pow((y - edge) * 90.0, 2.0)) * 0.22;
+
+      // —— 宇宙开场：纯黑天幕 + 满屏细星（不留地平线与林线）
+      vec3 spaceSky = vec3(0.0004, 0.0007, 0.0015)
+                    + vec3(0.86, 0.92, 1.0) * stars * uStar * uSpStar;
+      sky = mix(sky, spaceSky, uSpace);
 
       gl_FragColor = vec4(sky, 1.0);
     }
@@ -322,7 +332,8 @@ const groundMat = new THREE.ShaderMaterial({
   uniforms: {
     uTime: { value: 0 },
     uRing: { value: 0 },  // 光环点亮强度
-    uWarm: { value: 0 }   // 转暖金程度
+    uWarm: { value: 0 },  // 转暖金程度
+    uSpace: { value: 1.0 }
   },
   vertexShader: /* glsl */`
     varying vec2 vP;
@@ -338,6 +349,7 @@ const groundMat = new THREE.ShaderMaterial({
     uniform float uTime;
     uniform float uRing;
     uniform float uWarm;
+    uniform float uSpace;
 
     float hash21(vec2 p){
       p = fract(p * vec2(123.34, 456.21));
@@ -371,8 +383,8 @@ const groundMat = new THREE.ShaderMaterial({
       col += vec3(0.010, 0.022, 0.040) * n2 * 0.30;
 
       // —— 树底蓝色光池
-      col += vec3(0.040, 0.150, 0.270) * exp(-r * r * 0.200) * 1.25;
-      col += vec3(0.220, 0.460, 0.680) * exp(-r * r * 0.500) * 0.72;
+      col += vec3(0.040, 0.150, 0.270) * exp(-r * r * 0.200) * 0.72;
+      col += vec3(0.220, 0.460, 0.680) * exp(-r * r * 0.500) * 0.50;
       col += vec3(0.620, 0.820, 1.000) * exp(-r * r * 2.200) * 0.50;
       col += vec3(0.860, 0.950, 1.000) * exp(-r * r * 6.000) * 0.62;
 
@@ -408,6 +420,8 @@ const groundMat = new THREE.ShaderMaterial({
       // —— 远处融进夜空
       col = mix(vec3(0.0013, 0.0032, 0.0065), col, smoothstep(52.0, 8.0, r));
       col *= 0.82 + 0.38 * n1;
+
+      col *= (1.0 - clamp(uSpace, 0.0, 1.0));
 
       gl_FragColor = vec4(col, 1.0);
     }
@@ -505,41 +519,60 @@ function burstTex(size) {
   const g = cv.getContext('2d');
   const c = size / 2;
   g.clearRect(0, 0, size, size);
+  g.lineCap = 'round';
 
-  const cg = g.createRadialGradient(c, c, 0, c, c, size * 0.048);
+  // 中心核
+  const cg = g.createRadialGradient(c, c, 0, c, c, size * 0.052);
   cg.addColorStop(0, 'rgba(255,255,255,1)');
-  cg.addColorStop(0.30, 'rgba(255,246,214,0.80)');
-  cg.addColorStop(1, 'rgba(255,210,132,0)');
+  cg.addColorStop(0.26, 'rgba(255,248,224,0.88)');
+  cg.addColorStop(1, 'rgba(255,206,124,0)');
   g.fillStyle = cg;
-  g.beginPath(); g.arc(c, c, size * 0.048, 0, 6.2831853); g.fill();
+  g.beginPath(); g.arc(c, c, size * 0.052, 0, 6.2831853); g.fill();
 
-  const RAYS = 13;
-  for (let i = 0; i < RAYS; i++) {
-    const a = (i / RAYS) * 6.2831853 + 0.13 * Math.sin(i * 2.7);
-    const len = size * (0.30 + 0.155 * Math.abs(Math.sin(i * 1.9 + 0.7)));
+  const ARMS = 6;
+  for (let i = 0; i < ARMS; i++) {
+    const a = (i / ARMS) * 6.2831853;
+    const len = size * 0.375;
     g.save();
     g.translate(c, c);
     g.rotate(a);
     const lg = g.createLinearGradient(0, 0, len, 0);
-    lg.addColorStop(0, 'rgba(255,253,246,1.0)');
-    lg.addColorStop(0.42, 'rgba(255,234,176,0.72)');
-    lg.addColorStop(1, 'rgba(255,204,118,0)');
+    lg.addColorStop(0, 'rgba(255,255,252,1.0)');
+    lg.addColorStop(0.34, 'rgba(255,240,192,0.82)');
+    lg.addColorStop(1, 'rgba(255,205,120,0)');
     g.strokeStyle = lg;
-    g.lineWidth = size * 0.0048;
+    g.lineWidth = size * 0.0058;
     g.beginPath(); g.moveTo(0, 0); g.lineTo(len, 0); g.stroke();
-    for (let k = 1; k <= 5; k++) {
-      const pp = k / 6;
-      const x = len * pp;
-      const bl = len * (0.30 - pp * 0.14) * (0.7 + 0.5 * Math.abs(Math.sin(i + k)));
-      g.lineWidth = size * 0.0029;
-      g.strokeStyle = 'rgba(255,240,196,' + (0.55 - pp * 0.34).toFixed(3) + ')';
+    const NB = 8;
+    for (let k = 1; k <= NB; k++) {
+      const pp = k / (NB + 0.6);
+      const x = len * (0.09 + 0.87 * pp);
+      const bl = len * (0.30 - 0.17 * pp) * (0.82 + 0.30 * Math.abs(Math.sin(i * 3.1 + k * 1.7)));
+      g.lineWidth = size * 0.0033 * (1.05 - pp * 0.45);
+      g.strokeStyle = 'rgba(255,244,210,' + (0.88 - pp * 0.50).toFixed(3) + ')';
       for (const sgn of [1, -1]) {
         g.beginPath();
         g.moveTo(x, 0);
-        g.lineTo(x + bl * 0.68 * Math.cos(sgn * 0.72), bl * Math.sin(sgn * 0.72));
+        g.lineTo(x + bl * 0.60, sgn * bl * 0.82);
+        g.stroke();
+        g.lineWidth = size * 0.0014;
+        g.strokeStyle = 'rgba(255,238,196,' + (0.34 - pp * 0.20).toFixed(3) + ')';
+        g.beginPath();
+        g.moveTo(x + bl * 0.26, sgn * bl * 0.36);
+        g.lineTo(x + bl * 0.26 + bl * 0.30, sgn * bl * 0.60);
         g.stroke();
       }
     }
+    g.restore();
+  }
+  // 主十字硬芒，增加穿透感
+  for (const a2 of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    g.save(); g.translate(c, c); g.rotate(a2 + 0.5236);
+    const lg2 = g.createLinearGradient(0, 0, size * 0.235, 0);
+    lg2.addColorStop(0, 'rgba(255,255,255,0.60)');
+    lg2.addColorStop(1, 'rgba(255,236,190,0)');
+    g.strokeStyle = lg2; g.lineWidth = size * 0.0031;
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(size * 0.235, 0); g.stroke();
     g.restore();
   }
   const tex = new THREE.CanvasTexture(cv);
@@ -550,11 +583,12 @@ function burstTex(size) {
 const galaxyMat = discMat.clone();
 galaxyMat.uniforms.uOn.value = 0;
 const arcMats = [];
+const ARCS_SPARK = [];
 let burstMesh = null, galaxy = null;
 scene.add(new THREE.Group());
 {
   // 螺旋星尘（俯视时的星系盘）
-  const GN = SMALL ? 5200 : 9800;
+  const GN = SMALL ? 3600 : 6600;
   const gp = new Float32Array(GN * 3);
   const gc = new Float32Array(GN * 3);
   const gs = new Float32Array(GN);
@@ -562,17 +596,18 @@ scene.add(new THREE.Group());
   for (let i = 0; i < GN; i++) {
     const i3 = i * 3;
     const arm = (i % 2) ? Math.PI : 0;
-    const rr = 0.95 + Math.pow(Math.random(), 0.62) * 2.45;
-    const ang = arm + rr * 1.85 + (Math.random() - 0.5) * (0.52 + rr * 0.11);
+    const rr = 0.85 + Math.pow(Math.random(), 0.55) * 2.30;
+    const wide = (i % 12 === 0) ? 1.15 : 0.11;
+    const ang = arm + rr * 0.78 + (Math.random() - 0.5) * (wide + rr * 0.03);
     gp[i3] = Math.cos(ang) * rr;
     gp[i3 + 1] = 0.10 + (Math.random() - 0.5) * (0.10 + rr * 0.075);
     gp[i3 + 2] = Math.sin(ang) * rr;
-    const f = clamp(1.22 - rr / 4.2, 0.24, 1.0) * 0.62;
+    const f = clamp(1.20 - rr / 4.6, 0.30, 1.0) * 0.95;
     const wp = Math.random();
     if (wp < 0.30) { gc[i3] = 1.00 * f; gc[i3 + 1] = 0.80 * f; gc[i3 + 2] = 0.46 * f; }
     else if (wp < 0.92) { gc[i3] = 0.45 * f; gc[i3 + 1] = 0.80 * f; gc[i3 + 2] = 1.00 * f; }
     else { gc[i3] = 0.92 * f; gc[i3 + 1] = 0.96 * f; gc[i3 + 2] = 1.00 * f; }
-    gs[i] = 0.009 + Math.random() * 0.020;
+    gs[i] = 0.008 + Math.pow(Math.random(), 1.7) * 0.019;
     gph[i] = Math.random();
   }
   const gGeo = new THREE.BufferGeometry();
@@ -586,7 +621,7 @@ scene.add(new THREE.Group());
 
   // 金色雪花光爆（俯视时就是这棵树的正视图）
   burstMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(9.8, 9.8),
+    new THREE.PlaneGeometry(7.6, 7.6),
     new THREE.MeshBasicMaterial({
       map: burstTex(1024), transparent: true, opacity: 0,
       depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending
@@ -598,6 +633,32 @@ scene.add(new THREE.Group());
   scene.add(burstMesh);
 
   // 轨道细光弧
+  const mkSpark = () => {
+    const s2 = 128, cv2 = document.createElement('canvas');
+    cv2.width = cv2.height = s2;
+    const q = cv2.getContext('2d'), mm = s2 / 2;
+    q.lineCap = 'round';
+    q.translate(mm, mm);
+    for (const a3 of [0, 1.5708, 3.1416, 4.7124]) {
+      q.save(); q.rotate(a3);
+      const lg3 = q.createLinearGradient(0, 0, mm * 0.96, 0);
+      lg3.addColorStop(0, 'rgba(255,255,255,1)');
+      lg3.addColorStop(0.28, 'rgba(255,246,214,0.52)');
+      lg3.addColorStop(1, 'rgba(255,220,150,0)');
+      q.strokeStyle = lg3; q.lineWidth = 2.4;
+      q.beginPath(); q.moveTo(0, 0); q.lineTo(mm * 0.96, 0); q.stroke();
+      q.restore();
+    }
+    const rg = q.createRadialGradient(0, 0, 0, 0, 0, mm * 0.17);
+    rg.addColorStop(0, 'rgba(255,255,255,1)');
+    rg.addColorStop(1, 'rgba(255,235,180,0)');
+    q.fillStyle = rg; q.beginPath(); q.arc(0, 0, mm * 0.17, 0, 6.2831853); q.fill();
+    const tt = new THREE.CanvasTexture(cv2);
+    tt.colorSpace = THREE.SRGBColorSpace;
+    return tt;
+  };
+  const sparkTex = mkSpark();
+
   const mkArc = (rad, op) => {
     const pts = new Float32Array(3 * 241);
     for (let i = 0; i <= 240; i++) {
@@ -619,8 +680,25 @@ scene.add(new THREE.Group());
     ln.renderOrder = 2;
     scene.add(ln);
   };
-  mkArc(3.72, 0.30);
-  mkArc(5.05, 0.15);
+  mkArc(4.35, 0.42);
+  mkArc(6.55, 0.24);
+
+  // 轨道上的四芒亮星
+  for (let i = 0; i < 6; i++) {
+    const a4 = i * 2.399 + 0.35;
+    const rad4 = (i % 2 ? 4.35 : 6.55) * (0.93 + 0.13 * Math.sin(i * 5.1));
+    const sp4 = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: sparkTex, color: 0xfff8e0,
+      blending: THREE.AdditiveBlending, transparent: true,
+      depthWrite: false, depthTest: false, opacity: 0
+    }));
+    const sz4 = 0.85 + (i % 3) * 0.38;
+    sp4.scale.set(sz4, sz4, 1);
+    sp4.position.set(Math.cos(a4) * rad4, 0.10, Math.sin(a4) * rad4);
+    sp4.renderOrder = 4;
+    ARCS_SPARK.push(sp4);
+    scene.add(sp4);
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -661,10 +739,12 @@ const treeGeo = new THREE.BufferGeometry();
     pos[i3 + 2] = Math.sin(ang) * rr;
 
     // 起始：水平涡旋盘
-    const sr = 0.95 + Math.random() * 3.9;
-    const sa = Math.random() * TAU + sr * 1.35;
+    const sr = 0.72 + Math.pow(Math.random(), 0.74) * 3.30;
+    const armS = (i % 2) ? Math.PI : 0;
+    const spreadS = (i % 13 === 0) ? 1.35 : 0.14;
+    const sa = armS + sr * 0.80 + (Math.random() - 0.5) * (spreadS + sr * 0.045);
     sta[i3] = Math.cos(sa) * sr;
-    sta[i3 + 1] = 0.30 + (Math.random() - 0.5) * 1.15 + sr * 0.055;
+    sta[i3 + 1] = 0.24 + (Math.random() - 0.5) * (0.30 + sr * 0.045);
     sta[i3 + 2] = Math.sin(sa) * sr;
 
     // 颜色：冰蓝为主，冷白与浅蓝铺底，暖金点睛
@@ -952,7 +1032,7 @@ scene.add(ornaments);
     const base = TREE_R * Math.pow(1 - t, 0.92) * (0.66 + 0.34 * Math.pow(1 - fr, 1.55));
     const a = Math.random() * TAU;
     const rad = base * (0.94 + Math.random() * 0.06);
-    const s = 0.058 + Math.random() * 0.052;
+    const s = 0.036 + Math.random() * 0.032;
 
     const g = new THREE.SphereGeometry(s, 18, 14);
     g.translate(Math.cos(a) * rad, t * TREE_H - fr * 0.05, Math.sin(a) * rad);
@@ -1119,6 +1199,30 @@ scene.add(starGroup);
   streak2.scale.set(0.15, 2.6, 1);
   streak2.material.opacity = 0.20;
   starGroup.add(streak2);
+
+  // 环绕树顶星的三道轨道光环（视频 7~11s 的标志性细节）
+  window.__starRings = [];
+  for (let i = 0; i < 3; i++) {
+    const R = 1.32 + i * 0.46;
+    const pts = new Float32Array(3 * 181);
+    for (let j = 0; j <= 180; j++) {
+      const a5 = (j / 180) * 6.2831853;
+      pts[j * 3] = Math.cos(a5) * R;
+      pts[j * 3 + 1] = Math.sin(a5) * R * 0.40;
+      pts[j * 3 + 2] = 0;
+    }
+    const rg5 = new THREE.BufferGeometry();
+    rg5.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+    const rm5 = new THREE.LineBasicMaterial({
+      color: 0xffeab4, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false
+    });
+    const ln5 = new THREE.Line(rg5, rm5);
+    ln5.rotation.set(1.05 + i * 0.62, i * 1.25, 0.35 + i * 0.95);
+    ln5.renderOrder = 5;
+    window.__starRings.push(rm5);
+    starGroup.add(ln5);
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -1356,6 +1460,8 @@ const heartMats = [];
   }));
   haze.scale.set(26, 22, 1);
   haze.position.set(0, 5.2, -7.0);
+  haze.name = 'hazeGlow';
+  haze.userData.a = 0.16;
   scene.add(haze);
 
   const core = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -1626,13 +1732,13 @@ composer.addPass(finalPass);
    16. 时间轴
    ═══════════════════════════════════════════════════════════ */
 const TL = {
-  form: 4.90, formDur: 3.60, // 汇聚成树
-  star: 8.30,                // 金星点亮
-  orn: 8.80,                 // 彩球浮现
-  strand: 7.60,              // 灯带点亮
-  heart: 15.0, heartDur: 3.0,
-  text: 20.2,
-  fwStart: 10.6
+  form: 3.85, formDur: 1.95, // 汇聚成树
+  star: 6.30,                // 金星点亮
+  orn: 4.95,                 // 彩球浮现
+  strand: 4.55,              // 灯带点亮
+  heart: 16.6, heartDur: 2.4,
+  text: 20.8,
+  fwStart: 11.0
 };
 
 let T = 0;
@@ -1712,7 +1818,7 @@ function resetTimeline() {
   clearFireworks();
   heartMats.forEach(m => m.uniforms.uHead.value = 0);
   meteorT = -1;
-  camera.position.set(0, 16.2, 1.5);
+  camera.position.set(0, 8.6, 4.2);
   if (audioWanted) {
     try { bgm.currentTime = 0; } catch (e) {}
     bgm.volume = 0;
@@ -1803,37 +1909,36 @@ canvas.addEventListener('touchend', () => { pinchDist = 0; });
 function updateCamera(dt) {
   // 分镜：低角度特写 → 后撤 → 缓慢环绕全景
   let wantR, wantH, wantLook;
-  if (T < 0.7) {
-    const k = easeInOut(clamp(T / 0.7, 0, 1));
-    wantR = lerp(1.5, 1.9, k);
-    wantH = lerp(16.2, 15.4, k);
-    wantLook = lerp(0.03, 0.06, k);
-  } else if (T < 3.2) {
-    // 从俯瞰俯冲下来
-    const k = easeInOut(clamp((T - 0.7) / 2.5, 0, 1));
-    wantR = lerp(1.9, 7.6, k);
-    wantH = lerp(15.4, 5.10, k);
-    wantLook = lerp(0.06, 1.20, k);
-  } else if (T < 4.6) {
-    // 贴着星盘缓推
-    const k = easeInOut(clamp((T - 3.2) / 1.4, 0, 1));
-    wantR = lerp(7.6, 6.6, k);
-    wantH = lerp(5.10, 3.70, k);
-    wantLook = lerp(1.20, 1.60, k);
-  } else if (T < 6.9) {
-    // 钻进正在成形的树身
-    const k = easeInOut(clamp((T - 4.6) / 2.3, 0, 1));
-    wantR = lerp(6.6, 3.4, k);
-    wantH = lerp(3.70, 1.70, k);
-    wantLook = lerp(1.60, 2.05, k);
-  } else if (T < 11.6) {
+  if (T < 3.5) {
+    // 宇宙：俯瞰金色雪花 + 螺旋星尘，缓慢下降靠近
+    const k = easeInOut(clamp(T / 3.5, 0, 1));
+    wantR = lerp(4.20, 9.60, k);
+    wantH = lerp(8.60, 5.00, k);
+    wantLook = lerp(0.02, 0.90, k);
+  } else if (T < 5.5) {
+    // 俯冲贴到盘面，树开始升起
+    const k = easeInOut(clamp((T - 3.5) / 2.0, 0, 1));
+    wantR = lerp(9.60, 9.90, k);
+    wantH = lerp(5.00, 2.30, k);
+    wantLook = lerp(0.92, 1.85, k);
+  } else if (T < 6.6) {
+    // 贴近树身特写
+    const k = easeInOut(clamp((T - 5.5) / 1.1, 0, 1));
+    wantR = lerp(9.90, 5.60, k);
+    wantH = lerp(2.30, 1.95, k);
+    wantLook = lerp(1.85, 2.95, k);
+  } else if (T < 9.9) {
     // 后撤拉出全景
-    const k = easeInOut(clamp((T - 6.9) / 4.7, 0, 1));
-    wantR = lerp(3.4, 10.6, k);
-    wantH = lerp(1.70, 2.15, k);
-    wantLook = lerp(2.05, 3.03, k);
+    const k = easeInOut(clamp((T - 6.6) / 3.3, 0, 1));
+    wantR = lerp(5.60, 10.6, k);
+    wantH = lerp(1.95, 2.15, k);
+    wantLook = lerp(2.95, 3.03, k);
+  } else if (T < 11.6) {
+    wantR = 10.6;
+    wantH = 2.15;
+    wantLook = 3.03;
   } else {
-    wantR = 10.6 + Math.sin(T * 0.13) * 0.45;
+    wantR = 10.6 + Math.sin(T * 0.13) * 0.45 + 1.15 * sstep(20.4, 22.6, T);
     wantH = 2.15 + Math.sin(T * 0.19 + 1.2) * 0.12;
     wantLook = 3.03 + Math.sin(T * 0.16) * 0.05;
   }
@@ -1857,8 +1962,14 @@ function updateCamera(dt) {
 
   const cx = Math.sin(ctrl.angle) * ctrl.radius;
   const cz = Math.cos(ctrl.angle) * ctrl.radius;
+  // 开场侧倾（视频里的星系盘是斜的）
+  const roll = -0.21 * (1 - sstep(3.9, 5.7, T));
+  camera.up.set(Math.sin(roll), Math.cos(roll), 0);
   camera.position.set(cx, ctrl.height, cz);
   camera.lookAt(0, ctrl.lookY, 0);
+  // 文案阶段：镜头向左微转，把树推到画面右侧（仅横屏）
+  const wideAsp = (innerWidth / Math.max(innerHeight, 1)) > 1.12;
+  if (wideAsp) camera.rotateY(0.215 * sstep(20.4, 22.6, T));
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -1898,7 +2009,12 @@ function animate() {
   /* —— 天穹 / 地面 —— */
   skyMat.uniforms.uTime.value = now;
   groundMat.uniforms.uTime.value = now;
-  const ringOn = sstep(2.4, 5.4, T);
+  /* —— 宇宙开场权重：1 = 太空 / 0 = 雪夜实景 —— */
+  const SP = 1 - sstep(3.85, 5.25, T);    // 雪夜地面本身
+  const SPS = 1 - sstep(9.0, 11.6, T);    // 天穹黑幕 / 林线
+  skyMat.uniforms.uSpace.value = SPS;
+  groundMat.uniforms.uSpace.value = SP;
+  const ringOn = sstep(9.8, 12.6, T);
   groundMat.uniforms.uRing.value = ringOn;
   const warm = sstep(12.5, 16.5, T);
   groundMat.uniforms.uWarm.value = warm;
@@ -1906,20 +2022,24 @@ function animate() {
   galaxyMat.uniforms.uWarm.value = warm;
   /* —— 开场星系 —— */
   galaxyMat.uniforms.uTime.value = now;
-  galaxyMat.uniforms.uOn.value = sstep(0.0, 0.45, T) * (1 - sstep(4.5, 6.8, T));
-  if (galaxy) galaxy.rotation.y = now * 0.055;
+  galaxyMat.uniforms.uOn.value = sstep(0.0, 0.40, T) * (1 - sstep(4.2, 5.9, T)) * 0.92;
+  if (galaxy) galaxy.rotation.y = now * 0.050;
   if (burstMesh) {
-    const ba = sstep(0.0, 0.30, T) * (1 - sstep(1.85, 3.55, T));
-    burstMesh.material.opacity = ba * 0.95;
-    burstMesh.rotation.z = now * 0.10;
-    burstMesh.scale.setScalar(0.64 + 0.46 * clamp(T / 4.2, 0, 1));
+    const ba = sstep(0.0, 0.26, T) * (1 - sstep(2.85, 4.80, T));
+    burstMesh.material.opacity = ba * 1.0;
+    burstMesh.rotation.z = now * 0.085;
+    burstMesh.scale.setScalar(0.50 + 0.44 * clamp(T / 4.4, 0, 1));
   }
   {
-    const aa = sstep(0.0, 0.7, T) * (1 - sstep(3.9, 6.4, T));
+    const aa = sstep(0.0, 0.55, T) * (1 - sstep(3.9, 5.7, T));
     for (let i = 0; i < arcMats.length; i++) arcMats[i].opacity = arcMats[i].userData.op * aa;
+    for (let i = 0; i < ARCS_SPARK.length; i++) {
+      const k = ARCS_SPARK[i];
+      k.material.opacity = aa * (0.55 + 0.45 * Math.sin(now * 1.9 + i * 2.1));
+    }
   }
   discMat.uniforms.uTime.value = now;
-  discMat.uniforms.uOn.value = ringOn;
+  discMat.uniforms.uOn.value = sstep(3.40, 5.20, T);
 
   /* —— 树 —— */
   const prog = clamp((T - TL.form) / TL.formDur, 0, 1);
@@ -1971,13 +2091,23 @@ function animate() {
     });
   }
 
+  /* —— 树顶星轨道环 —— */
+  if (window.__starRings) {
+    const ok = sstep(6.8, 8.3, T) * (1 - sstep(11.2, 13.0, T));
+    for (let i = 0; i < window.__starRings.length; i++) {
+      window.__starRings[i].opacity = ok * (0.52 - i * 0.07);
+    }
+  }
+
   /* —— 心形光轨 —— */
   {
     const k = clamp((T - TL.heart) / TL.heartDur, 0, 1);
     heartMats.forEach(m => {
       m.uniforms.uHead.value = k;
       m.uniforms.uTime.value = now;
-      m.uniforms.uA.value = clamp((T - TL.heart) / 0.6, 0, 1) * (k >= 1 ? 0.95 : 1.0);
+      m.uniforms.uA.value = clamp((T - TL.heart) / 0.6, 0, 1)
+                          * (k >= 1 ? 0.95 : 1.0)
+                          * (1 - sstep(20.0, 21.8, T));
     });
     heartGroup.visible = T > TL.heart;
     // 始终面向相机，并退到树后 0.9 个单位
@@ -1996,8 +2126,10 @@ function animate() {
   }
   if (window.__snowMat) {
     window.__snowMat.uniforms.uTime.value = now;
-    window.__snowMat.uniforms.uOn.value = clamp(T / 2.0, 0, 1);
+    window.__snowMat.uniforms.uOn.value = clamp(T / 2.0, 0, 1) * (1 - SP);
   }
+  const hazeGlow = scene.getObjectByName('hazeGlow');
+  if (hazeGlow) hazeGlow.material.opacity = hazeGlow.userData.a * (1 - SP);
   const coreGlow = scene.getObjectByName('coreGlow');
   if (coreGlow) {
     const k = sstep(TL.form + 1.0, TL.star + 0.5, T);
