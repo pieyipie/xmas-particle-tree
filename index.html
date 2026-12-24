@@ -866,9 +866,9 @@ scene.add(tree);
    5. 金色螺旋灯带
    ═══════════════════════════════════════════════════════════ */
 const STRANDS = [
-  { turns: 2.70, phase: 0.0, radius: 0.965, size: 0.038, col: [1.0, 0.58, 0.18], speed: 2.6, delay: 0.30 },
-  { turns: 1.90, phase: 2.1, radius: 0.915, size: 0.033, col: [1.0, 0.72, 0.32], speed: -3.3, delay: 0.36 },
-  { turns: 3.45, phase: 4.4, radius: 0.995, size: 0.030, col: [1.0, 0.60, 0.20], speed: 2.0, delay: 0.26 }
+  { turns: 2.70, phase: 0.0, radius: 0.930, size: 0.040, col: [1.0, 0.52, 0.14], speed: 2.6, delay: 0.30 },
+  { turns: 1.90, phase: 2.1, radius: 0.880, size: 0.034, col: [1.0, 0.66, 0.26], speed: -3.3, delay: 0.36 },
+  { turns: 3.45, phase: 4.4, radius: 0.955, size: 0.031, col: [1.0, 0.55, 0.16], speed: 2.0, delay: 0.26 }
 ];
 let strandCount = 0;
 const STRAND_N = SMALL ? 1900 : 2600;
@@ -921,6 +921,7 @@ const strandMat = new THREE.ShaderMaterial({
   uniforms: {
     uTime: { value: 0 },
     uOn: { value: 0 },
+    uSpin: { value: 0 },
     uPix: uPix
   },
   vertexShader: /* glsl */`
@@ -930,6 +931,7 @@ const strandMat = new THREE.ShaderMaterial({
     attribute float aSeed;
     uniform float uTime;
     uniform float uOn;
+    uniform float uSpin;
     uniform float uPix;
     varying vec3 vColor;
     varying float vAlpha;
@@ -939,11 +941,15 @@ const strandMat = new THREE.ShaderMaterial({
       p.x += sin(uTime * 1.4 + aSeed * 30.0) * 0.010;
       p.y += cos(uTime * 1.2 + aSeed * 22.0) * 0.008;
 
+      // 灯带绕树身缓缓旋转
+      float cs = cos(uSpin), ss = sin(uSpin);
+      p.xz = vec2(cs * p.x - ss * p.z, ss * p.x + cs * p.z);
+
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       gl_Position = projectionMatrix * mv;
 
       // 沿灯带流动的亮脉冲
-      float pulse = 0.42 + 0.58 * pow(0.5 + 0.5 * sin(aT * 26.0 - uTime * 3.4 + aSeed * 0.6), 3.0);
+      float pulse = 0.62 + 0.38 * pow(0.5 + 0.5 * sin(aT * 20.0 - uTime * 3.2 + aSeed * 0.6), 2.0);
       float sz = aSize * uPix / max(-mv.z, 0.6);
       gl_PointSize = clamp(sz * (0.85 + 0.5 * pulse), 1.0, 26.0);
 
@@ -960,8 +966,8 @@ const strandMat = new THREE.ShaderMaterial({
       vec2 uv = gl_PointCoord - 0.5;
       float d = length(uv) * 2.0;
       if(d > 1.0) discard;
-      float a = exp(-d * d * 9.0) + exp(-d * d * 2.8) * 0.48;
-      gl_FragColor = vec4(vColor * a * vAlpha * 0.85, 1.0);
+      float a = exp(-d * d * 9.0) + exp(-d * d * 3.4) * 0.50 + exp(-d * d * 1.6) * 0.16;
+      gl_FragColor = vec4(vColor * a * vAlpha * 0.54, 1.0);
     }
   `
 });
@@ -2058,6 +2064,7 @@ function animate() {
   /* —— 灯带 —— */
   strandMat.uniforms.uTime.value = now;
   strandMat.uniforms.uOn.value = sstep(TL.strand, TL.strand + 1.8, T);
+  strandMat.uniforms.uSpin.value = T * 0.26;   // 灯带绕树旋转
 
   /* —— 彩球 —— */
   {
