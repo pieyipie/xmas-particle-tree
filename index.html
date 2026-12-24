@@ -177,7 +177,7 @@ let dprScale = 1;   // 自适应分辨率系数：持续掉帧时下调
 const curDPR = () => Math.min(window.devicePixelRatio || 1, DPR_CAP) * dprScale;
 
 const TREE_H = 7.0;   // 树高
-const TREE_R = 2.30;  // 树底半径
+const TREE_R = 2.85;  // 树底半径
 
 /* ═══════════════════════════════════════════════════════════
    1. 渲染骨架
@@ -383,8 +383,8 @@ const groundMat = new THREE.ShaderMaterial({
       col += vec3(0.010, 0.022, 0.040) * n2 * 0.30;
 
       // —— 树底蓝色光池
-      col += vec3(0.040, 0.150, 0.270) * exp(-r * r * 0.200) * 0.72;
-      col += vec3(0.220, 0.460, 0.680) * exp(-r * r * 0.500) * 0.50;
+      col += vec3(0.040, 0.150, 0.270) * exp(-r * r * 0.240) * 0.34;
+      col += vec3(0.220, 0.460, 0.680) * exp(-r * r * 0.620) * 0.36;
       col += vec3(0.620, 0.820, 1.000) * exp(-r * r * 2.200) * 0.50;
       col += vec3(0.860, 0.950, 1.000) * exp(-r * r * 6.000) * 0.62;
 
@@ -393,21 +393,21 @@ const groundMat = new THREE.ShaderMaterial({
       vec3 rGlow = mix(vec3(0.92, 0.940, 0.970), vec3(1.00, 0.880, 0.620), uWarm);
       vec3 rWide = mix(vec3(0.72, 0.860, 1.000), vec3(1.00, 0.760, 0.400), uWarm);
       vec3 rOut  = mix(vec3(0.66, 0.820, 1.000), vec3(1.00, 0.740, 0.360), uWarm);
-      col += rCore * ring(r, 3.050, 0.055) * 0.95 * uRing;
-      col += rGlow * ring(r, 3.050, 0.120) * 0.34 * uRing;
-      col += rWide * ring(r, 3.050, 0.320) * 0.16 * uRing;
+      col += rCore * ring(r, 3.560, 0.034) * 0.60 * uRing;
+      col += rGlow * ring(r, 3.560, 0.086) * 0.22 * uRing;
+      col += rWide * ring(r, 3.560, 0.260) * 0.09 * uRing;
       // 更远处一圈淡环
-      col += rOut * ring(r, 4.620, 0.026) * 0.42 * uRing;
-      col += rOut * ring(r, 4.620, 0.180) * 0.07 * uRing;
+      col += rOut * ring(r, 5.320, 0.022) * 0.20 * uRing;
+      col += rOut * ring(r, 5.320, 0.140) * 0.045 * uRing;
 
       // —— 旋转虚线环
       float dash = smoothstep(0.55, 0.95, 0.5 + 0.5 * sin(a * 78.0 + uTime * 0.55));
-      col += vec3(0.680, 0.900, 1.000) * ring(r, 3.900, 0.018) * dash * 0.040 * uRing;
+      col += vec3(0.680, 0.900, 1.000) * ring(r, 4.480, 0.014) * dash * 0.030 * uRing;
 
       // —— 向外扩散的能量脉冲
       for(int i = 0; i < 3; i++){
         float ph = fract(uTime * 0.155 + float(i) * 0.3333);
-        float R = 2.95 + ph * 7.0;
+        float R = 3.45 + ph * 7.0;
         float fade = pow(1.0 - ph, 2.2);
         col += vec3(0.300, 0.560, 0.850) * ring(r, R, 0.026 + ph * 0.07) * fade * 0.11 * uRing;
       }
@@ -728,7 +728,7 @@ const treeGeo = new THREE.BufferGeometry();
     const lump = 0.965 + 0.050 * Math.sin(ang * 3.0 + 1.7 + t * 0.8)
                        + 0.036 * Math.sin(ang * 7.0 + 0.6 - t * 1.1)
                        + 0.024 * Math.sin(ang * 13.0 + 2.9);
-    let r = TREE_R * Math.pow(1 - t, 0.92) * (0.66 + 0.34 * Math.pow(1 - fr, 1.55)) * lump;
+    let r = TREE_R * Math.pow(1 - t, 0.92) * (0.54 + 0.46 * Math.pow(1 - fr, 1.70)) * lump;
     const shell = Math.random() < 0.68;
     let rr = shell ? r * (0.88 + 0.12 * Math.random()) : r * Math.pow(Math.random(), 0.42);
     rr += (Math.random() - 0.5) * 0.09;
@@ -852,7 +852,7 @@ const treeMat = new THREE.ShaderMaterial({
       float cy = exp(-ax * ax * 46.0) * (1.0 - smoothstep(0.0, 1.0, ay));
 
       float a = core + halo + (cx + cy) * vFlare * 1.30;
-      a *= vAlpha * uGlobal * 0.255;
+      a *= vAlpha * uGlobal * 0.320;
 
       gl_FragColor = vec4(vColor * a, 1.0);
     }
@@ -890,7 +890,7 @@ const strandGeo = new THREE.BufferGeometry();
       const a = t * st.turns * TAU + st.phase;
       const tierT = t * 8.0;
       const fr = tierT - Math.floor(tierT);
-      const base = TREE_R * Math.pow(1 - t, 0.92) * (0.66 + 0.34 * Math.pow(1 - fr, 1.55));
+      const base = TREE_R * Math.pow(1 - t, 0.92) * (0.54 + 0.46 * Math.pow(1 - fr, 1.70));
       const r = base * st.radius + Math.sin(t * 38.0 + st.phase) * 0.014;
       const y = t * TREE_H * 0.985 - fr * 0.05 + Math.sin(t * 26.0) * 0.012;
 
@@ -1030,15 +1030,15 @@ scene.add(ornaments);
     [0.55, 0.80, 1.00],  // 冰蓝
     [0.85, 0.94, 1.00]   // 银白
   ];
-  const N = 74;
+  const N = 112;
   for (let i = 0; i < N; i++) {
     const t = 0.05 + Math.pow(Math.random(), 0.78) * 0.80;
     const tierT = t * 8.0;
     const fr = tierT - Math.floor(tierT);
-    const base = TREE_R * Math.pow(1 - t, 0.92) * (0.66 + 0.34 * Math.pow(1 - fr, 1.55));
+    const base = TREE_R * Math.pow(1 - t, 0.92) * (0.54 + 0.46 * Math.pow(1 - fr, 1.70));
     const a = Math.random() * TAU;
     const rad = base * (0.94 + Math.random() * 0.06);
-    const s = 0.036 + Math.random() * 0.032;
+    const s = 0.027 + Math.random() * 0.024;
 
     const g = new THREE.SphereGeometry(s, 18, 14);
     g.translate(Math.cos(a) * rad, t * TREE_H - fr * 0.05, Math.sin(a) * rad);
@@ -1689,7 +1689,7 @@ composer.setSize(innerWidth, innerHeight);
 composer.addPass(new RenderPass(scene, camera));
 
 const bloom = new UnrealBloomPass(
-  new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.52, 0.90
+  new THREE.Vector2(innerWidth, innerHeight), 0.31, 0.52, 0.74
 );
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -1936,17 +1936,17 @@ function updateCamera(dt) {
   } else if (T < 9.9) {
     // 后撤拉出全景
     const k = easeInOut(clamp((T - 6.6) / 3.3, 0, 1));
-    wantR = lerp(5.60, 10.6, k);
+    wantR = lerp(5.60, 9.50, k);
     wantH = lerp(1.95, 2.15, k);
-    wantLook = lerp(2.95, 3.03, k);
+    wantLook = lerp(2.95, 3.30, k);
   } else if (T < 11.6) {
-    wantR = 10.6;
+    wantR = 9.50;
     wantH = 2.15;
-    wantLook = 3.03;
+    wantLook = 3.30;
   } else {
-    wantR = 10.6 + Math.sin(T * 0.13) * 0.45 + 1.15 * sstep(20.4, 22.6, T);
+    wantR = 9.50 + Math.sin(T * 0.13) * 0.40 + 2.05 * sstep(20.4, 22.6, T);
     wantH = 2.15 + Math.sin(T * 0.19 + 1.2) * 0.12;
-    wantLook = 3.03 + Math.sin(T * 0.16) * 0.05;
+    wantLook = 3.30 + Math.sin(T * 0.16) * 0.05;
   }
 
   ctrl.targetRadius = wantR * ctrl.wheel;
@@ -1975,7 +1975,7 @@ function updateCamera(dt) {
   camera.lookAt(0, ctrl.lookY, 0);
   // 文案阶段：镜头向左微转，把树推到画面右侧（仅横屏）
   const wideAsp = (innerWidth / Math.max(innerHeight, 1)) > 1.12;
-  if (wideAsp) camera.rotateY(0.215 * sstep(20.4, 22.6, T));
+  if (wideAsp) camera.rotateY(0.175 * sstep(20.4, 22.6, T));
 }
 
 /* ═══════════════════════════════════════════════════════════
